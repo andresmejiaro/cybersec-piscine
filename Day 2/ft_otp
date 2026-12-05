@@ -1,0 +1,86 @@
+#!/bin/python3
+
+import argparse
+from pathlib import Path
+
+
+### https://en.wikipedia.org/wiki/HMAC-based_one-time_password
+
+import hashlib
+
+
+class FtOtpError(Exception):
+    pass
+
+
+def hmac_sha1(key: bytes, msg: bytes) -> bytes:
+    if len(key) > 64:
+        key = hashlib.sha1(key).digest()
+    if len(key) < 64:
+        key = key.ljust(64, b'\0')
+    o_key_pad = bytes(i ^ 0x5c for i in key)
+    i_key_pad = bytes(i ^ 0x36 for i in key)
+    return hashlib.sha1(o_key_pad + hashlib.sha1(i_key_pad + msg).digest()).digest()
+
+
+def hotp(key: bytes, ctr: int, length: int) -> str:
+    mac = hmac_sha1(key=key, msg=ctr.to_bytes(8, 'big'))
+    offset = mac[-1] & 0xf
+    truncated = bytearray(mac[offset:offset+4])
+    truncated[0] &= 0x7f
+    value = int.from_bytes(truncated, 'big') % (10**length)
+    return str(value).rjust(length, '0')
+    
+############
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="ft_otp")
+    parser.add_argument("-g", type=str,
+                        help="generate key: takes a hexadecimal key of alt least 64 characters and stores it as ft_otp.key")
+    parser.add_argument("-k", type=str,
+                        help="generate passwork: using ft_otp.key as input")
+    return parser.parse_args()
+
+
+def generate_key(seed_file: str):
+    try:
+        with open(Path(seed_file)) as file:
+            contents = file.read()
+    except:
+        raise FtOtpError(f"file {seed_file} cannot be opened")
+    if len(contents) != 64:
+        raise FtOtpError(f"error: key must be 64 hexadecimal characters.")
+    print("h")
+    for x in contents:
+        if x not in "01234567890abcdefABCDEF":
+            raise FtOtpError(f"error: key must be 64 hexadecimal characters.")
+    contents_bytes = bytes.fromhex(contents)
+    print (contents_bytes)
+
+
+
+def generate_password(key_file: str):
+    print(key_file)
+
+def main():
+    args = parse_args()
+    if not args.g and not args.k:
+        print("use ft_otp --help for guidance")
+        exit(1)
+    if args.g and args.k:
+        print("use ft_otp --help for guidance")
+        exit(1)
+
+    try:
+        if args.g:
+            generate_key(args.g)
+        if args.k:
+            generate_password(args.k)
+    except FtOtpError as e:
+        print(f"ft_otp: {e}")
+        exit(1)
+    
+
+if __name__ == "__main__":
+    main()

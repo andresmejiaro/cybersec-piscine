@@ -1,17 +1,22 @@
 #!/bin/python3
 
+#%%
 import argparse
-from pathlib import Path
-
-
-### https://en.wikipedia.org/wiki/HMAC-based_one-time_password
-
 import hashlib
-
+import os
+from pathlib import Path
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+##Never ever do this IRL just because subject is ambigous 
+ENCRYPTION_KEY = b'\x90\xfdh\xd8\xb2\x9d\xef\xa2\x16\xdavx`\\\xaa\x19\x81\x1b\xbb\xcbE/]G\xba\xe3\x83\x82.\xcc\x89\xff'
 
 class FtOtpError(Exception):
     pass
 
+### https://en.wikipedia.org/wiki/HMAC-based_one-time_password
+
+
+
+#%%
 
 def hmac_sha1(key: bytes, msg: bytes) -> bytes:
     if len(key) > 64:
@@ -22,7 +27,7 @@ def hmac_sha1(key: bytes, msg: bytes) -> bytes:
     i_key_pad = bytes(i ^ 0x36 for i in key)
     return hashlib.sha1(o_key_pad + hashlib.sha1(i_key_pad + msg).digest()).digest()
 
-
+#%%
 def hotp(key: bytes, ctr: int, length: int) -> str:
     mac = hmac_sha1(key=key, msg=ctr.to_bytes(8, 'big'))
     offset = mac[-1] & 0xf
@@ -32,7 +37,7 @@ def hotp(key: bytes, ctr: int, length: int) -> str:
     return str(value).rjust(length, '0')
     
 ############
-
+#%%
 def parse_args():
     parser = argparse.ArgumentParser(
         description="ft_otp")
@@ -42,6 +47,24 @@ def parse_args():
                         help="generate passwork: using ft_otp.key as input")
     return parser.parse_args()
 
+#%%
+print( AESGCM.generate_key(bit_length = 256))
+def generate_encrypted_key(number: bytes):
+    nonce = os.urandom(12)
+    key = ENCRYPTION_KEY
+    aes = AESGCM(key)
+    return nonce + aes.encrypt(nonce=nonce, data=number,associated_data=None)
+
+#%%
+
+def decode_key():
+    with open(Path("./ft_otp.key"),mode="rb") as file:
+        contents = file.read()
+    nonce = contents[:12]
+    cyphertext = contents[12:]
+    aes = AESGCM(ENCRYPTION_KEY)
+    return aes.decrypt(nonce,cyphertext,None)
+     
 
 def generate_key(seed_file: str):
     try:
@@ -51,17 +74,22 @@ def generate_key(seed_file: str):
         raise FtOtpError(f"file {seed_file} cannot be opened")
     if len(contents) != 64:
         raise FtOtpError(f"error: key must be 64 hexadecimal characters.")
-    print("h")
     for x in contents:
         if x not in "01234567890abcdefABCDEF":
             raise FtOtpError(f"error: key must be 64 hexadecimal characters.")
     contents_bytes = bytes.fromhex(contents)
-    print (contents_bytes)
+    key = generate_encrypted_key(contents_bytes)
+    try:
+        with open(Path("./ft_otp.key"),mode="wb") as f:
+            f.write(key)
+            print("Key was successfully saved in ft_otp.key.")
+    except:
+        raise FtOtpError(f"could not open ft_otp.key")
 
 
-
-def generate_password(key_file: str):
-    print(key_file)
+def generate_password(_:str):
+    print(decode_key())
+  
 
 def main():
     args = parse_args()

@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import os
+import time
 from pathlib import Path
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 ##Never ever do this IRL just because subject is ambigous 
@@ -48,7 +49,7 @@ def parse_args():
     return parser.parse_args()
 
 #%%
-print( AESGCM.generate_key(bit_length = 256))
+
 def generate_encrypted_key(number: bytes):
     nonce = os.urandom(12)
     key = ENCRYPTION_KEY
@@ -57,8 +58,8 @@ def generate_encrypted_key(number: bytes):
 
 #%%
 
-def decode_key():
-    with open(Path("./ft_otp.key"),mode="rb") as file:
+def decode_key(enc_file: str):
+    with open(Path(enc_file),mode="rb") as file:
         contents = file.read()
     nonce = contents[:12]
     cyphertext = contents[12:]
@@ -72,9 +73,9 @@ def generate_key(seed_file: str):
             contents = file.read()
     except:
         raise FtOtpError(f"file {seed_file} cannot be opened")
-    if len(contents) != 64:
+    if len(contents) < 64 or len(contents) % 2 != 0:
         raise FtOtpError(f"error: key must be 64 hexadecimal characters.")
-    for x in contents:
+    for x in contents:  not (len(contents) < 64 and len(contents) % 2 == 0)
         if x not in "01234567890abcdefABCDEF":
             raise FtOtpError(f"error: key must be 64 hexadecimal characters.")
     contents_bytes = bytes.fromhex(contents)
@@ -87,8 +88,11 @@ def generate_key(seed_file: str):
         raise FtOtpError(f"could not open ft_otp.key")
 
 
-def generate_password(_:str):
-    print(decode_key())
+def generate_password(enc_file:str):
+    key = decode_key(enc_file)
+    ctr = int(time.time()) // 30
+    password = hotp(key, ctr, 6)
+    print(password) 
   
 
 def main():
@@ -105,7 +109,7 @@ def main():
             generate_key(args.g)
         if args.k:
             generate_password(args.k)
-    except FtOtpError as e:
+    except (FtOtpError, Exception) as e:
         print(f"ft_otp: {e}")
         exit(1)
     

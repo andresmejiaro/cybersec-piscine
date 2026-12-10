@@ -1,4 +1,4 @@
 Port 4242
 PermitRootLogin no
-PubkeyAuthentication yes
-PasswordAuthentication no
+PubkeyAuthentication no
+PasswordAuthentication yes
